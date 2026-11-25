@@ -1,236 +1,281 @@
-# Libraries importieren
 import streamlit as st
 import folium
 from streamlit_folium import folium_static
 import geopy.distance
 import requests.exceptions
-from PIL import UnidentifiedImageError
-import locale
-from datetime import datetime
-import os
-import json
 
-# Eigene Funktionen importieren
 from streamlit_grid import Grid
 from map import get_user_location, get_resort_region
-from api_connection import api_request, api_request_10min, get_resort_options, get_example_resort, get_example_weather, load_css
-from text_func import to_slug, to_name, translate_month
+from api_connection import (
+    MissingApiKeyError,
+    LIFTRADAR_COUNTRIES,
+    get_carto_raster_tile_url,
+    get_liftradar_resort,
+    get_liftradar_resorts,
+    get_nearby_webcams,
+    load_css,
+)
+from text_func import country_flag
 
-st.session_state.update(st.session_state) # Workaround um session_state zwischen den Seiten zu behalten
+st.session_state.update(st.session_state)
 
-# Locale für Regionesspezifischen Output setzten
-locale.setlocale(locale.LC_ALL, '')
 st.set_page_config(page_title="SlopeSeeker · Live", page_icon="logo.png")
 
-# Änderung des Standard Streamlit CSS um Hyperlinks zu verändern und den Header zu verstecken
-st.sidebar.html(f'<style>{load_css()}</style>')
+st.sidebar.markdown(f'<style>{load_css()}</style>', unsafe_allow_html=True)
 
-# Bug-Report Link im Sidebar-Footer
 st.sidebar.markdown("""
 <div class="footer">
-<a style='color: gray;' href='https://github.com/Jul79/SlopeSeeker/issues'>🪲 Bug melden</a>
+<a style='color: gray;' href='https://github.com/Ko2904/Group-Project-APAI/issues'>🪲 Report an issue</a>
 </div>
 """, unsafe_allow_html=True)
 
-# Initialisierung der session_state Variablen
 if "address" not in st.session_state or st.session_state['address'] == "":
-    st.session_state["address"] = "Dufourstrasse 50, 9000 St. Gallen, Schweiz"
+    st.session_state["address"] = "Lisbon, Portugal"
 
-# Liste an verfügbaren Skigebierten importieren
-resort_options = get_resort_options()
+try:
+    resort_index = get_liftradar_resorts()
+except requests.exceptions.HTTPError as error:
+    status_code = error.response.status_code if error.response is not None else "unknown"
+    st.error(f"LiftRadar returned HTTP {status_code} for the resort index.")
+    st.stop()
+except (requests.exceptions.RequestException, ValueError) as error:
+    st.error(f"Could not load the LiftRadar resort index ({type(error).__name__}).")
+    st.stop()
+if not resort_index:
+    st.error("LiftRadar returned no resorts in the supported European countries.")
+    st.stop()
 
-# query_params überprüfen
-if "slug" in st.query_params:
-    try:
-        default_index = resort_options.index(st.query_params["slug"])
-    except:
-        st.error("Fehler: Ungültiges Skigebiet")
-else:
-    default_index = resort_options.index('soelden')
+resort_index.sort(key=lambda resort: (
+    LIFTRADAR_COUNTRIES[resort["country"]].casefold(),
+    resort["name"].casefold(),
+))
+resort_keys = [f'{resort["country"]}/{resort["id"]}' for resort in resort_index]
+resorts_by_key = dict(zip(resort_keys, resort_index))
+resort_labels = {
+    key: (
+        f'{resort["name"]} · {resort.get("region") + ", " if resort.get("region") else ""}'
+        f'{LIFTRADAR_COUNTRIES[resort["country"]]}'
+    )
+    for key, resort in resorts_by_key.items()
+}
 
-# Benutzer Input
-location_input = st.text_input(':house_with_garden: Wohnort', autocomplete="street-address", key='address')
-resort_name = st.selectbox(':skier: Name des Skigebiets', options=[to_name(resort) for resort in resort_options], index=default_index)
-resort_slug = to_slug(resort_name)
+requested_resort = st.query_params.get("resort")
+if requested_resort not in resorts_by_key:
+    old_slug = st.query_params.get("slug")
+    if old_slug:
+        requested_resort = next(
+            (
+                key for key, resort in resorts_by_key.items()
+                if resort["id"] == old_slug
+                or resort["id"].endswith(f"-{old_slug.casefold()}")
+                or resort["name"].casefold().replace(" ", "-") == old_slug.casefold()
+            ),
+            None,
+        )
+default_index = resort_keys.index(requested_resort) if requested_resort in resorts_by_key else 0
 
-# Slot für Fehlermeldungen
+location_input = st.text_input('🏡 Home location', autocomplete="street-address", key='address')
+selected_resort_key = st.selectbox(
+    '⛷️ Ski resort',
+    options=resort_keys,
+    index=default_index,
+    format_func=resort_labels.__getitem__,
+)
+selected_resort = resorts_by_key[selected_resort_key]
+resort_country, resort_id = selected_resort_key.split("/", maxsplit=1)
+
 info = st.empty()
-resort = {}
-
-# Abrufen der Skigebietsdaten
-with st.spinner('Abrufen der Daten'):
-    try:
-        # Nutzung der Liftie API
-        resort = api_request("liftie.info", "https://liftie.info/api/resort/" + resort_slug, False)
-    except (requests.exceptions.ConnectionError, requests.exceptions.JSONDecodeError) as e:
-        # Fehler Handling
-        os.write(1, bytes(str(e), 'utf-8'))
-        st.error(f"Fehler: Zulässige Anzahl an Anfragen überschritten", icon='⚠️')
-        # Beispieldaten importieren
-        resort = json.load(open('data/liftie_example.json'))
-    except Exception as e:
-        os.write(1, bytes(str(e), 'utf-8'))
-        st.error(f"Fehler ({e})", icon='⚠️')
-        # Beispieldaten importieren
-        resort = json.load(open('data/liftie_example.json'))
-
-# Skigebietsdaten überprüfen
-if 'name' not in resort:
-    resort = get_example_resort()
-
-# Abrufen der Schneedaten
 try:
-    # Nutzung der Ski Resort Forecast API (von RapidAPI)
-    current_snow_conditions = api_request("ski-resort-forecast", "https://ski-resort-forecast.p.rapidapi.com/" + resort_name + "/snowConditions", params={'units': 'm'})
-except requests.exceptions.ConnectionError as e:
-    # Fehler Handling (Verbindung)
-    os.write(1, bytes(str(e), 'utf-8'))
-    # Fehlermeldung anzeigen
-    info.error(f"Fehler: Zulässige Anzahl an Anfragen überschritten", icon='⚠️')
-    # Beispieldaten importieren
-    current_snow_conditions = get_example_weather()
-except json.JSONDecodeError as e:
-    # Fehler Handling (JSON)
-    os.write(1, bytes(str(e), 'utf-8'))
-    # Fehlermeldung anzeigen
-    info.warning("Warnung: Inaktuelle Schneedaten")
-    # Beispieldaten importieren
-    current_snow_conditions = get_example_weather()
-except Exception as e:
-    os.write(1, bytes(str(e), 'utf-8'))
-    # Fehlermeldung anzeigen
-    info.error(f"Fehler ({e})", icon='⚠️')
-    # Beispieldaten importieren
-    current_snow_conditions = get_example_weather()
+    resort = get_liftradar_resort(resort_country, resort_id)
+except requests.exceptions.HTTPError as error:
+    status_code = error.response.status_code if error.response is not None else "unknown"
+    st.error(f"LiftRadar returned HTTP {status_code} for this resort report.")
+    st.stop()
+except requests.exceptions.RequestException as error:
+    st.error(f"Could not load the LiftRadar resort report ({type(error).__name__}).")
+    st.stop()
+except ValueError as error:
+    st.error(str(error))
+    st.stop()
 
-location_resort = (resort['ll'][1], resort['ll'][0])
+resort_coordinates = None
+location = resort.get("location")
+if isinstance(location, dict):
+    latitude = location.get("lat")
+    longitude = location.get("lon")
+    if isinstance(latitude, (int, float)) and isinstance(longitude, (int, float)):
+        resort_coordinates = (float(latitude), float(longitude))
+resort_display_name = resort["name"]
+
+location_resort = resort_coordinates
 try:
-    # Koordinaten zum Standort des Benutzers abrufen
     location_user = get_user_location(location_input)
-    # Region und Land/Ländercode des Skigebiets abrufen
-    region_data = get_resort_region(location_resort)
-except (geopy.exc.GeocoderUnavailable, AttributeError) as e:
-    # Fehler mit Standardposition
-    location_user = (47.4300025, 9.372218409002015)
-    # Definition der Variablen
+    if location_resort is None:
+        region_data = {'region': '', 'country': '', 'country_code': ''}
+    else:
+        region_data = get_resort_region(location_resort)
+except (geopy.exc.GeocoderServiceError, AttributeError) as e:
+    location_user = (38.7223, -9.1393)
     region_data = {'region': 'N/A', 'country': 'N/A', 'country_code': 'UN'}
-    default_address = "Dufourstrasse 50, 9000 St. Gallen, Schweiz"
-    # Fehlermeldung
-    info.error(f"Fehler: Geocoder nicht verfügbar ({e})", icon='⚠️')
+    info.error(f"Geocoder unavailable ({e})", icon='⚠️')
 
-st.header(f""":snow_capped_mountain: {resort['name']}""", anchor="Skigebiet", divider="blue")
-st.sidebar.header(":red_circle: Live")
-# Anchor Link für die Sidebar
-st.sidebar.write(f"<a style='color: gray;' href='#Skigebiet'>:snow_capped_mountain: {resort['name']}</a>", unsafe_allow_html = True) # Workaround for anchor links
+st.header(f"🏔️ {resort_display_name}", anchor="Resort", divider="blue")
+st.sidebar.header("🔴 Live")
+st.sidebar.write(f"<a style='color: gray;' href='#Resort'>🏔️ {resort_display_name}</a>", unsafe_allow_html=True)
 
 with st.container():
     col1, col2 = st.columns((2, 3))
-    # Region sowie Länderdaten und -flagge
+    country_label = f"{country_flag(region_data['country_code'])} {region_data['country']}".strip()
     if region_data['region'] != '':
         col1.markdown(f"""{region_data['region']},  
-                      **{region_data['country']} :flag-{region_data['country_code'].lower()}:**""")
+                      **{country_label}**""")
     else :
-        col1.markdown(f"""**{region_data['country']} :flag-{region_data['country_code'].lower()}:**""")
+        col1.markdown(f"""**{country_label}**""")
 
-    if location_user is not None:
-        # Anzeigen der Karte mit Skigebiet und Standort
+    if location_user is not None and location_resort is not None:
         distance = round(geopy.distance.geodesic(location_resort, location_user).km, 1)
-        col1.metric(label="Distanz", value=f"{str(distance).replace('.',',')}km")
+        col1.metric(label="Distance", value=f"{distance} km")
 
         m = folium.Map(location=location_resort, zoom_start=6, zoom_control=False, scrollWheelZoom=False, dragging=False)    	
-        folium.TileLayer('cartodbpositron').add_to(m)
-        # Hinzufügen der Marker
-        folium.Marker(location_user, tooltip='Wohnort', icon=folium.Icon(color='gray', icon_color='#3c9df3')).add_to(m)
-        folium.Marker(location_resort, tooltip=resort['name'], icon=folium.Icon(color='gray', icon_color='#3c9df3')).add_to(m)
-        # Verbindungslinie zwischen Standort und Skigebiet
+        try:
+            carto_tile_url = get_carto_raster_tile_url()
+        except MissingApiKeyError:
+            st.info("CARTO_API_KEY is missing; showing OpenStreetMap tiles instead.")
+            folium.TileLayer("OpenStreetMap").add_to(m)
+        else:
+            folium.TileLayer(
+                tiles=carto_tile_url,
+                attr='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attributions/">CARTO</a>',
+                subdomains="abcd",
+            ).add_to(m)
+        folium.Marker(location_user, tooltip='Home', icon=folium.Icon(color='gray', icon_color='#3c9df3')).add_to(m)
+        folium.Marker(location_resort, tooltip=resort_display_name, icon=folium.Icon(color='gray', icon_color='#3c9df3')).add_to(m)
         folium.PolyLine(locations=(location_user, location_resort), weight=5, color='gray').add_to(m)
 
         with col2:
             folium_static(m, height=250, width=400)
+    elif location_resort is None:
+        info.warning("The map is unavailable because the resort location could not be determined.")
     else:
-        info.error('Fehler: Wohnort konnte nicht gefunden werden', icon='⚠️')
+        info.error('Error: Home location could not be found', icon='⚠️')
 
-st.header(":ski: Lifte", anchor="Lifte", divider="blue")
-# Anchor Link für die Sidebar
-st.sidebar.write("<a style='color: gray;' href='#Lifte'>:ski: Lifte</a>", unsafe_allow_html = True)
+st.header("🎿 Lifts", anchor="Lifts", divider="blue")
+st.sidebar.write("<a style='color: gray;' href='#Lifts'>🎿 Lifts</a>", unsafe_allow_html=True)
 
-lift_stats = resort['lifts']['stats']
-# Anzahl der Lifte insgesamt
-number_of_lifts = lift_stats['open'] + lift_stats['hold'] + lift_stats['scheduled'] + lift_stats['closed']
-st.markdown(f"""{lift_stats['open']} :white_check_mark: | {lift_stats['hold']} :warning: | 
-                            {lift_stats['scheduled']} :hourglass_flowing_sand: | {lift_stats['closed']} :x:""")
+st.caption("Lift status provided by [LiftRadar](https://liftradar.eu/); reports are updated about twice daily.")
+if resort["status"] == "no_report":
+    st.info("LiftRadar has no current status report for this resort.")
+else:
+    lift_counts = resort.get("lifts")
+    if (
+        isinstance(lift_counts, dict)
+        and isinstance(lift_counts.get("open"), int)
+        and isinstance(lift_counts.get("total"), int)
+    ):
+        st.metric("Open lifts", f'{lift_counts["open"]} / {lift_counts["total"]}')
+    st.markdown(f'Resort status: **{resort["status"].replace("_", " ").title()}**')
+report_time = resort.get("lifts_updated_at") or resort.get("fetched_at")
+if report_time:
+    st.caption(f"Report updated: {report_time}")
+st.caption("LiftRadar provides open/total counts; individual lift names and statuses are not available in its API.")
 
-if number_of_lifts != 0:
-    lifts_container = st.container(height=250, border=True)
-    with lifts_container:
-        # Container über die Öffnung von Skiliften
-        lc1, lc2 = st.columns(2)
-        lifts = dict(resort['lifts']['status'])
-        for lift, status in lifts.items():
-            # Aufteilung in zwei Spalten
-            # Erste Spalte
-            if list(lifts.keys()).index(lift) <= len(lifts) / 2:
-                if status == 'open':
-                    lc1.markdown(f""":white_check_mark: {lift}""")
-                elif status == 'hold':
-                    lc1.markdown(f""":warning: {lift}""")
-                elif status == 'scheduled':
-                    lc1.markdown(f""":hourglass_flowing_sand: {lift}""")
-                elif status == 'closed':
-                    lc1.markdown(f""":x: {lift}""")
-            # Zweite Spalte
-            else:
-                if status == 'open':
-                    lc2.markdown(f""":white_check_mark: {lift}""")
-                elif status == 'hold':
-                    lc2.markdown(f""":warning: {lift}""")
-                elif status == 'scheduled':
-                    lc2.markdown(f""":hourglass_flowing_sand: {lift}""")
-                elif status == 'closed':
-                    lc2.markdown(f""":x: {lift}""")
-
-elif number_of_lifts == 0:
-    st.info('Anzahl (offener) Lifte unbekannt')
-
-st.header(":snowflake: Schnee", anchor="Schnee", divider="blue")
-# Anchor Link für die Sidebar
-st.sidebar.write("<a style='color: gray;' href='#Schnee'>:snowflake: Schnee</a>", unsafe_allow_html = True)
+st.header("❄️ Snow", anchor="Snow", divider="blue")
+st.sidebar.write("<a style='color: gray;' href='#Snow'>❄️ Snow</a>", unsafe_allow_html=True)
 
 with st.container():
-    # Anzeigen der Schneedaten
-    # Umformatierung des Datums des letzten Schneefalls auf Deutsch, %d. %B %Y
-    lastSnowfallDate = datetime.strptime(current_snow_conditions['lastSnowfallDate'], '%d %b %Y').strftime('%d. %B %Y')
-    lastSnowfallDate = f"{lastSnowfallDate.split(' ')[0]}  {translate_month(lastSnowfallDate.split(' ')[1])} {lastSnowfallDate.split(' ')[2]}"
-    st.markdown(f"Letzter Neuschnee am **{lastSnowfallDate}**") 
-    s1, s2 = st.columns(2)
-    s1.metric(label=f"**Berg** ({current_snow_conditions['basicInfo']['topLiftElevation']})", value=str(current_snow_conditions['topSnowDepth']).replace('None','–'), delta=str(current_snow_conditions['freshSnowfall']).replace('None','–'))
-    s2.metric(label=f"**Tal** ({current_snow_conditions['basicInfo']['botLiftElevation']})", value=str(current_snow_conditions['botSnowDepth']).replace('None','–'))
+    snow = resort.get("snow")
+    if not isinstance(snow, dict):
+        st.info("Snow conditions are currently unavailable for this resort.")
+    else:
+        last_snowfall = snow.get("last_snowfall")
+        if last_snowfall:
+            st.markdown(f"Last snowfall: **{last_snowfall}**")
+        condition = snow.get("condition")
+        if condition:
+            st.caption(f"Reported condition: {condition}")
+
+        def display_snow_value(field: str) -> str:
+            value = snow.get(field)
+            return f"{value} cm" if isinstance(value, (int, float)) else "Unavailable"
+
+        s1, s2, s3 = st.columns(3)
+        s1.metric(label="Mountain snow depth", value=display_snow_value("mountain_cm"))
+        s2.metric(label="Valley snow depth", value=display_snow_value("valley_cm"))
+        s3.metric(label="Fresh snow", value=display_snow_value("fresh_cm"))
+
+        stations = snow.get("stations")
+        if isinstance(stations, list) and stations:
+            st.dataframe(
+                [
+                    {
+                        "Station": station.get("name"),
+                        "Elevation (m)": station.get("elevation_m"),
+                        "Snow depth (cm)": station.get("depth_cm"),
+                        "Fresh snow (cm)": station.get("fresh_cm"),
+                        "Temperature (°C)": station.get("temperature_c"),
+                    }
+                    for station in stations
+                    if isinstance(station, dict)
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
+
+    st.caption("Snow conditions provided by [LiftRadar](https://liftradar.eu/).")
+    source_details = resort.get("source_details")
+    if isinstance(source_details, dict):
+        source_links = [
+            f"[{source['url']}]({source['url']})"
+            for category in ("conditions", "resort_info")
+            for source in source_details.get(category, [])
+            if isinstance(source, dict)
+            and source.get("attribution_required") is not False
+            and isinstance(source.get("url"), str)
+        ]
+        if source_links:
+            with st.expander("Resort data sources"):
+                st.caption(" · ".join(source_links))
 
 wp = st.empty()
-if 'webcams' in resort:
-    url = []
-    title = []
+if resort_coordinates is None:
+    st.info("Webcams are unavailable because the resort location could not be determined.")
+else:
     try:
-        # Abrufen der Webcams (aufgrund von API nur für 10 min gecached)
-        for i, webcam in enumerate(resort['webcams']):
-            id = webcam['source'].split('/')[-1]
-            params = {'include': 'images', 'lang': 'de'}
-            # Nutzung der Windy-API
-            data = api_request_10min("x-windy-api", "https://api.windy.com/webcams/api/v3/webcams/" + id, params=params)
-            url += [data['images']['current']['preview']]
-            title += [data['title']] 
-    except UnidentifiedImageError as e:
-        # Fehler Handling
-        os.write(1, bytes(str(e), 'utf-8'))
-        info.error(f"Fehler ({e})", icon='⚠️')
-    except Exception as e:
-        # Fehler Handlung
-        os.write(1, bytes(str(e), 'utf-8'))
-        info.error(f"Fehler ({e})", icon='⚠️')
-    else:
-        # Nutzung des eigenen streamlit_grid Moduls
-        grid = Grid(2, 3)
-        grid.fill(url, method=st.image, caption=title)
-        wp.header(":camera_with_flash: Webcams", anchor="Webcams", divider="blue")
-        # Anchor Link für die Sidebar
-        st.sidebar.write("<a style='color: gray;' href='#Webcams'>:camera_with_flash: Webcams</a>", unsafe_allow_html = True)
+        webcam_data = get_nearby_webcams(*resort_coordinates)
+        webcam_images = []
+        webcam_captions = []
+        webcams = webcam_data.get("webcams") if isinstance(webcam_data, dict) else None
+        if not isinstance(webcams, list):
+            st.info("Windy returned an unexpected webcam response.")
+        else:
+            for webcam in webcams:
+                if not isinstance(webcam, dict):
+                    continue
+                images = webcam.get("images")
+                current_images = images.get("current") if isinstance(images, dict) else None
+                preview = current_images.get("preview") if isinstance(current_images, dict) else None
+                if not isinstance(preview, str) or not preview:
+                    continue
+                title = webcam.get("title")
+                title = title if isinstance(title, str) else "Nearby webcam"
+                location = webcam.get("location")
+                city = location.get("city") if isinstance(location, dict) else None
+                webcam_images.append(preview)
+                webcam_captions.append(f"{title} · {city}" if city else title)
+
+            if not webcam_images:
+                st.info("No webcams found within 20 km of this resort.")
+            else:
+                grid = Grid(2, 3)
+                grid.fill(webcam_images, method=st.image, caption=webcam_captions)
+                wp.header("📸 Webcams", anchor="Webcams", divider="blue")
+                st.sidebar.write("<a style='color: gray;' href='#Webcams'>📸 Webcams</a>", unsafe_allow_html=True)
+    except MissingApiKeyError:
+        st.info("X-WINDY-API-KEY is missing; webcams are unavailable.")
+    except requests.exceptions.HTTPError as error:
+        status_code = error.response.status_code if error.response is not None else "unknown"
+        st.info(f"Windy rejected the webcam request (HTTP {status_code}).")
+    except requests.exceptions.RequestException as error:
+        st.info(f"Webcams could not be loaded ({type(error).__name__}).")
+    except ValueError as error:
+        st.info(str(error))

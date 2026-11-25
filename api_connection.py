@@ -1,85 +1,230 @@
-# Libraries importieren
-import streamlit as st
+from datetime import datetime, timedelta, timezone
+import re
+import unicodedata
+from urllib.parse import quote, urlencode
+
 import requests
-from urllib3.util.retry import Retry
-import json
+import streamlit as st
 
-session = requests.Session() # mit requests Library eine Session aufbauen, um mehrere Anfragen zu poolen und nicht jedes mal
-                             # eine völlig neue Verbindung aufzubauen (Wiederverwendung der unterliegenden TCP Verbindung)
-retry = Retry(connect=0, backoff_factor=1) # Falls die Verbindung fehlschlägt, wird kein Reconnect versucht, damit die APIs nicht unnötig belastet werden
-                                           # (mit urllib3)    
-adapter = requests.adapters.HTTPAdapter(max_retries=retry) # Für unsere HTML-Requests definieren wird ein Adapter defeniert (d.h. Festlegung die Interaktionsmethode mit dem HTTP-Service fest)
-session.mount('http://', adapter) #  Adapter sowohl mit http als auch mit https verknüpfen, um beide Protkolle abzudecken; eigenen Adapter inkludieren (inklusive der retry Einstellungen)
-session.mount('https://', adapter)
 
-@st.cache_data(show_spinner='Abrufen der Daten') # API-Anfrage cachen mit Streamlit
-                                                 # Reduktion der Anzahl an gestellten Anfragen an die APIs
-def api_request(api: str, url: str, params: dict | bool={}) -> json: # Definieren der API Request Funktion, welche uns eine json Antwort liefert
-    """Request to the API"""
+class MissingApiKeyError(RuntimeError):
+    """Raised when an API key required for a live service is not configured."""
 
-    if api == "ski-resort-forecast": # definieren des Zugriffs auf die ski-resort-forecast API (u.a. für Live-Daten zu Schnee etc.)
-        API_KEY = st.secrets['RAPID-API-KEY'] # der API-Key ist in Streamlit integriert (und nicht in GitHub sichtbar)
 
-        headers = {
-            'X-RapidAPI-Key': API_KEY,
-            'X-RapidAPI-Host': "ski-resort-forecast.p.rapidapi.com" # senden des HTML Header inklusive dem API-Key
-        }
-    elif api == "x-windy-api":  # definieren des Zugriffs auf die windy-API, welche uns Zugang zu Live-Cams verschafft
-        API_KEY = st.secrets['X-WINDY-API-KEY'] # auch hier wird ein API-Key benötigt
+LIFTRADAR_COUNTRIES = {
+    "ad": "Andorra",
+    "at": "Austria",
+    "bg": "Bulgaria",
+    "ch": "Switzerland",
+    "cz": "Czech Republic",
+    "de": "Germany",
+    "es": "Spain",
+    "fi": "Finland",
+    "fr": "France",
+    "it": "Italy",
+    "no": "Norway",
+    "pl": "Poland",
+    "si": "Slovenia",
+    "sk": "Slovakia",
+}
+LIFTRADAR_INDEX_URL = "https://liftradar.eu/json/index.json"
+_WINDY_WEBCAMS_URL = "https://api.windy.com/webcams/api/v3/webcams"
+session = requests.Session()
 
-        headers = {
-            'X-WINDY-API-KEY': API_KEY,
-        }
-    elif api == "liftie": # diese API benötigt keinen API-Key (d.h. keinen Header)
-        headers = {}
-    else:
-        headers = {} # definieren etwaiger weiterer API-Anfragen (sofern es welche gibt), dass standardmässig KEIN API-Key gesendet wird
 
-    response = session.get(url, headers=headers, params=params) # das ist die eigentliche HTML Abfrage (inklusive der definierten Header + Parameter)
-    return response.json() # als Antwort kommt ein String im JSON-Format
+def _get_api_key(secret_name: str) -> str:
+    if not st.secrets.load_if_toml_exists():
+        raise MissingApiKeyError(secret_name)
 
-@st.cache_data(ttl=600, show_spinner='Abrufen der Daten') # Nutzung des eingebauten Streamlit cachings
-                                                          # definieren eines ttl (time to live) von 600s (=10min) -> das hat mit den konkreten Eigenschaften der APIs zu tun
-                                                          # dies wird vor allem für die Windy-API genutzt
+    try:
+        api_key = st.secrets[secret_name]
+    except (FileNotFoundError, KeyError) as error:
+        raise MissingApiKeyError(secret_name) from error
 
-def api_request_10min(api: str, url: str, params: dict | bool={}) -> str: # erneutes definieren der API Request Funktion
-    """Request to the API that is cached for 10 minutes"""
+    if not api_key:
+        raise MissingApiKeyError(secret_name)
+    return api_key
 
-    if api == "ski-resort-forecast": # auch hier wieder der Zugriff auf die ski-resort-forecast API inklusive dem API-Key
-        API_KEY = st.secrets['RAPID-API-KEY']
 
-        headers = {
-            'X-RapidAPI-Key': API_KEY, # analog zu oben senden wird der Key per Header gesendet
-            'X-RapidAPI-Host': "ski-resort-forecast.p.rapidapi.com"
-        }
-    elif api == "x-windy-api": # auch hier wieder der Zugriff auf die windy API inklusive dem API-Key
-        API_KEY = st.secrets['X-WINDY-API-KEY']
+def get_carto_raster_tile_url() -> str:
+    api_key = _get_api_key("CARTO_API_KEY")
+    key_parameter = urlencode({"key": api_key})
+    return (
+        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?"
+        f"{key_parameter}"
+    )
 
-        headers = {
-            'X-WINDY-API-KEY': API_KEY,
-        }
-    elif api == "liftie": # auch hier braucht die liftie API keinen API-Key
-        headers = {}
-    else:
-        headers = {}
 
-    response = session.get(url, headers=headers, params=params) # analog zu oben senden wird der eigentliche GET-Request getätigt
-    return response.json()
+@st.cache_data(ttl=3600, show_spinner="Loading European resort data...")
+def get_liftradar_resorts() -> list[dict]:
+    response = session.get(LIFTRADAR_INDEX_URL, timeout=20)
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict) or not isinstance(payload.get("resorts"), list):
+        raise ValueError("LiftRadar returned an unexpected resort index.")
+
+    resorts = payload["resorts"]
+    if any(not isinstance(resort, dict) for resort in resorts):
+        raise ValueError("LiftRadar returned an invalid resort entry.")
+    supported_resorts = [
+        resort for resort in resorts
+        if resort.get("country") in LIFTRADAR_COUNTRIES
+    ]
+    if not supported_resorts:
+        raise ValueError("LiftRadar returned no resorts in the supported European countries.")
+    return supported_resorts
+
+
+@st.cache_data(ttl=3600, show_spinner="Loading lift and snow report...")
+def get_liftradar_resort(country: str, resort_id: str) -> dict:
+    if country not in LIFTRADAR_COUNTRIES:
+        raise ValueError("LiftRadar does not cover this European country.")
+    response = session.get(
+        f"https://liftradar.eu/json/{quote(country, safe='')}/{quote(resort_id, safe='')}.json",
+        timeout=20,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    required_fields = {"id", "country", "name", "status", "location", "lifts", "snow"}
+    if not isinstance(payload, dict) or not required_fields.issubset(payload):
+        raise ValueError("LiftRadar returned an unexpected resort report.")
+    if payload["country"] != country or payload["id"] != resort_id:
+        raise ValueError("LiftRadar returned a report for a different resort.")
+    return payload
+
+
+def find_liftradar_resort(
+    resort_name: str,
+    country_name: str,
+    resorts: list[dict],
+) -> dict | None:
+    country_code = next(
+        (
+            code for code, name in LIFTRADAR_COUNTRIES.items()
+            if name == country_name
+        ),
+        None,
+    )
+    if country_code is None:
+        return None
+
+    def normalize(value: str) -> str:
+        ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+        return re.sub(r"[^a-z0-9]", "", ascii_value.casefold())
+
+    normalized_name = normalize(resort_name)
+    return next(
+        (
+            resort for resort in resorts
+            if resort.get("country") == country_code
+            and isinstance(resort.get("name"), str)
+            and normalize(resort["name"]) == normalized_name
+        ),
+        None,
+    )
+
+
+@st.cache_data(ttl=480, show_spinner="Loading nearby webcams...")
+def get_nearby_webcams(latitude: float, longitude: float) -> dict:
+    response = session.get(
+        _WINDY_WEBCAMS_URL,
+        headers={"X-WINDY-API-KEY": _get_api_key("X-WINDY-API-KEY")},
+        params={
+            "nearby": f"{latitude},{longitude},20",
+            "limit": 6,
+            "include": "images,location",
+            "lang": "en",
+        },
+        timeout=20,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise ValueError("Windy returned an unexpected webcam response.")
+    return payload
+
+
+@st.cache_data(ttl=1800, show_spinner="Comparing current modeled snow...")
+def get_open_meteo_snow_conditions_batch(
+    locations: tuple[tuple[str, float, float], ...],
+) -> dict[str, dict]:
+    snow_conditions = {}
+    for offset in range(0, len(locations), 100):
+        batch = locations[offset:offset + 100]
+        response = session.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": ",".join(f"{latitude:.5f}" for _, latitude, _ in batch),
+                "longitude": ",".join(f"{longitude:.5f}" for _, _, longitude in batch),
+                "hourly": "snowfall,snow_depth",
+                "past_days": 7,
+                "forecast_days": 1,
+                "timezone": "UTC",
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        data = response.json()
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list) or len(data) != len(batch):
+            raise ValueError("Open-Meteo returned an unexpected multi-location response.")
+        for (resort_id, _, _), resort_data in zip(batch, data):
+            snow_conditions[resort_id] = _parse_open_meteo_snow_data(resort_data)
+    return snow_conditions
+
+
+def _parse_open_meteo_snow_data(data: object) -> dict:
+    if not isinstance(data, dict) or not isinstance(data.get("hourly"), dict):
+        raise ValueError("Open-Meteo returned unexpected hourly snow data.")
+    hourly = data["hourly"]
+    times = hourly.get("time")
+    snowfall = hourly.get("snowfall")
+    snow_depth = hourly.get("snow_depth")
+    if not isinstance(times, list) or not isinstance(snowfall, list) or not isinstance(snow_depth, list):
+        raise ValueError("Open-Meteo returned incomplete hourly snow data.")
+    if not (len(times) == len(snowfall) == len(snow_depth)):
+        raise ValueError("Open-Meteo returned mismatched hourly snow data.")
+
+    now = datetime.now(timezone.utc)
+    history = []
+    for timestamp, snowfall_value, depth_value in zip(times, snowfall, snow_depth):
+        parsed_timestamp = datetime.fromisoformat(timestamp)
+        if parsed_timestamp.tzinfo is None:
+            parsed_timestamp = parsed_timestamp.replace(tzinfo=timezone.utc)
+        else:
+            parsed_timestamp = parsed_timestamp.astimezone(timezone.utc)
+        if parsed_timestamp <= now:
+            history.append((parsed_timestamp, snowfall_value, depth_value))
+
+    latest_depth = next(
+        (depth for _, _, depth in reversed(history) if depth is not None),
+        None,
+    )
+    last_24_hours = now - timedelta(hours=24)
+    snowfall_24h = sum(
+        float(amount)
+        for timestamp, amount, _ in history
+        if timestamp > last_24_hours and amount is not None
+    )
+    last_snowfall = next(
+        (
+            timestamp.date().isoformat()
+            for timestamp, amount, _ in reversed(history)
+            if amount is not None and float(amount) > 0
+        ),
+        None,
+    )
+    elevation = data.get("elevation")
+    return {
+        "snow_depth_cm": round(float(latest_depth) * 100, 1) if latest_depth is not None else None,
+        "snowfall_24h_cm": round(snowfall_24h, 1),
+        "last_snowfall_date": last_snowfall,
+        "model_elevation_m": round(float(elevation)) if elevation is not None else None,
+    }
+
 
 @st.cache_data
-def get_resort_options(): # laden einer Liste von Skigebieten mit Live-Daten aus einer Text-Datei
-    with open('data/liftie_resorts.txt', 'r') as f: # entsprechend dem Text-Dateien Inhalt werden die Daten importiert und gesplittet
-            return f.read().split('\n')
-    
-@st.cache_data # cachen und laden der Informationen aus der global.css Datei, welche lediglich des Applikationsdesigns dient 
-def load_css():
-    with open('global.css', 'r') as f:
-            return f.read()
-    
-@st.cache_data # cachen und laden der Informationen aus der liftie_example.json. Dies ist v.a. für den Fall, dass unsere Verbindung zu den APIs mal fehlschlagen sollte. Die Hard-Copy bietet also eine Notlösung.
-def get_example_resort():
-    return json.load(open('data/liftie_example.json'))
-
-@st.cache_data # auch das weather_example.json ist eine Hard-Copy Notlösung für den Fall eines Fehlers
-def get_example_weather():
-    return json.load(open('data/weather_example.json'))
+def load_css() -> str:
+    with open("global.css", encoding="utf-8") as file:
+        return file.read()

@@ -1,43 +1,43 @@
-# Libraries importieren
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 import geopy
+import requests.exceptions
 
-# Eigene Funktionen importieren
 from finder_func import SearchRequest, SearchResult
-from country_list import countries_for_language
 from map import get_resort_region
-from api_connection import load_css
+from api_connection import (
+    LIFTRADAR_COUNTRIES,
+    find_liftradar_resort,
+    get_liftradar_resorts,
+    load_css,
+)
+from text_func import country_flag
 
 st.session_state.update(
     st.session_state
-)  # Workaround um session_state zwischen den Seiten zu behalten
-st.set_page_config(page_title="SlopeSeeker · Finder", page_icon="logo.png")
+)
+st.set_page_config(page_title="SlopeSeeker · Resort Finder", page_icon="logo.png")
 
-# Änderung des Standard Streamlit CSS um Hyperlinks zu verändern und den Header zu verstecken
-st.sidebar.html(f"<style>{load_css()}</style>")
+st.sidebar.markdown(f"<style>{load_css()}</style>", unsafe_allow_html=True)
 
-# Bug-Report Link im Sidebar-Footer
 st.sidebar.markdown(
     """
 <div class="footer">
-<a style='color: gray;' href='https://github.com/Jul79/SlopeSeeker/issues'>🪲 Bug melden</a>
+<a style='color: gray;' href='https://github.com/Ko2904/Group-Project-APAI/issues'>🪲 Report an issue</a>
 </div>
 """,
     unsafe_allow_html=True,
 )
 
-st.header("⚙️ Finder", anchor="Start", divider="blue")
+st.header("⚙️ Resort Finder", anchor="Home", divider="blue")
 
-# pd CoW wie empfohlen auf True setzen
 pd.options.mode.copy_on_write = True
 
-# Initialisierung der session_state Variablen
 if "address" not in st.session_state or st.session_state["address"] == "":
-    st.session_state["address"] = "Dufourstrasse 50, 9000 St. Gallen, Schweiz"
+    st.session_state["address"] = "Lisbon, Portugal"
 if "preset" not in st.session_state:
-    st.session_state["preset"] = "Fortgeschritten"
+    st.session_state["preset"] = "Intermediate"
 if "blue_slopes" not in st.session_state:
     st.session_state["blue_slopes"] = 20
 if "red_slopes" not in st.session_state:
@@ -48,21 +48,19 @@ if "total_slopes" not in st.session_state:
     st.session_state["total_slopes"] = 50
 
 
-# Voreingestellte Pistenlängen nach Erfahrungs-Preset
 def update_skill_level():
     preset = st.session_state["preset"]
-    if preset == "Anfänger":
-        # Verändern der Input-Elemente über session_state
+    if preset == "Beginner":
         st.session_state["blue_slopes"] = 40
         st.session_state["red_slopes"] = 10
         st.session_state["black_slopes"] = 0
         st.session_state["total_slopes"] = 50
-    elif preset == "Fortgeschritten":
+    elif preset == "Intermediate":
         st.session_state["blue_slopes"] = 20
         st.session_state["red_slopes"] = 20
         st.session_state["black_slopes"] = 10
         st.session_state["total_slopes"] = 50
-    elif preset == "Experte":
+    elif preset == "Expert":
         st.session_state["blue_slopes"] = 10
         st.session_state["red_slopes"] = 30
         st.session_state["black_slopes"] = 10
@@ -70,52 +68,48 @@ def update_skill_level():
     return
 
 
-# Input Container für die Suchparameter
 with st.container(
     border=True
-):  # Anstatt von st.form, aufgrund der refresh Funktion des st.sliders durch st.session_state
+):
     location = st.text_input(
-        ":house_with_garden: Wohnort", autocomplete="street-address", key="address"
+        "🏡 Home location", autocomplete="street-address", key="address"
     )
-    distance = st.slider(":round_pushpin: Maximale Entfernung", 0, 1000, 200, 25)
-    countries_list = dict(countries_for_language("de"))
+    distance = st.slider("📍 Maximum distance (km)", 0, 1000, 200, 25)
     countries = st.multiselect(
-        ":world_map: Länder",
-        list(countries_list.values()),
-        default=["Schweiz", "Österreich", "Deutschland", "Italien", "Frankreich"],
+        "🗺️ Countries",
+        sorted(LIFTRADAR_COUNTRIES.values()),
+        default=["Switzerland", "Austria", "Germany", "Italy", "France"],
+        key="finder_european_countries",
     )
-    cost = st.slider(":euro: Maximaler Preis für eine Tageskarte", 0, 200, 100, 5)
-    # Möglichkeit zur Nutzung eines Presets
+    cost = st.slider("💶 Maximum daily ticket price (€)", 0, 200, 100, 5)
     skill_level = st.selectbox(
-        ":skier: Erfahrung",
-        ("Anfänger", "Fortgeschritten", "Experte"),
+        "⛷️ Experience level",
+        ("Beginner", "Intermediate", "Expert"),
         on_change=update_skill_level,
         key="preset",
     )
     with st.expander(
-        "Erweiterte Einstellungen"
-    ):  # Möglichkeit zu erweiterten Einstellungen (alternativ zu skill_level Presets)
+        "Advanced settings"
+    ):
         sc1, sc2 = st.columns(2)
         blue_slopes = sc1.slider(
-            ":large_blue_circle: Blaue Pisten", 0, 200, step=5, key="blue_slopes"
+            "🔵 Minimum blue run length (km)", 0, 200, step=5, key="blue_slopes"
         )
         red_slopes = sc1.slider(
-            ":red_circle: Rote Pisten", 0, 200, step=5, key="red_slopes"
+            "🔴 Minimum red run length (km)", 0, 200, step=5, key="red_slopes"
         )
         black_slopes = sc2.slider(
-            ":black_circle: Schwarze Pisten", 0, 200, step=5, key="black_slopes"
+            "⚫ Minimum black run length (km)", 0, 200, step=5, key="black_slopes"
         )
         total_slopes = sc2.slider(
-            ":skier: Gesamte Pisten", 0, 500, step=5, key="total_slopes"
+            "⛷️ Minimum total run length (km)", 0, 500, step=5, key="total_slopes"
         )
-        snowparks = st.checkbox(":snowboarder: Snowparks")
+        snowparks = st.checkbox("🏂 Snow parks")
 
-    # Startet die Suche
-    refresh = st.button("Suchen")
+    refresh = st.button("Search")
 
     if refresh:
         try:
-            # Suchparameter auf Fehler prüfen
             search = SearchRequest(
                 location,
                 distance,
@@ -128,120 +122,132 @@ with st.container(
                 snowparks,
             )
         except ValueError as e:
-            # Fehler im Falle von ungültigen Adresseingaben
-            if e == "Ungültige Adresse":
-                st.error("Ungültige Adresse")
+            if str(e) == "Invalid address":
+                st.error("Invalid address")
             else:
-                st.error(f"Fehler: {e}")
+                st.error(f"Error: {e}")
         except TypeError as e:
-            # Fehler, wenn Falsche Datentypen überliefert wurden
-            if e == "Falscher Datentyp":
-                st.error("Falscher Datentyp")
+            if str(e) == "Invalid input type":
+                st.error("Invalid input type")
             else:
-                st.error(f"Fehler: {e}")
+                st.error(f"Error: {e}")
         except Exception as e:
-            st.error(f"Fehler: {e}")
+            st.error(f"Error: {e}")
         else:
-            # Verarbeitung der Suchanfrage (siehe finder_func.py)
             df = SearchResult(search)
+            try:
+                liftradar_resorts = get_liftradar_resorts()
+            except (requests.exceptions.RequestException, ValueError) as error:
+                liftradar_resorts = []
+                st.info(f"LiftRadar live status is unavailable ({type(error).__name__}).")
 
-            # Auswahl der nächsten 10 Skigebiete
             resorts = df.head(10)
 
             info = st.empty()
 
-            # Präperieren der Daten für px-Grafik
             plot_data = {
-                "Blaue Pisten": resorts["Beginner slopes"].tolist(),
-                "Rote Pisten": resorts["Intermediate slopes"].tolist(),
-                "Schwarze Pisten": resorts["Difficult slopes"].tolist(),
+                "Blue runs": resorts["Beginner slopes"].tolist(),
+                "Red runs": resorts["Intermediate slopes"].tolist(),
+                "Black runs": resorts["Difficult slopes"].tolist(),
             }
 
             plot_df = pd.DataFrame(plot_data, index=resorts["Resort"])
 
-            # Plot über die Pistenlängen der 10 ausgewählten Skigebiete
             fig = px.bar(
                 plot_df,
                 barmode="group",
                 labels={
-                    "value": "Anzahl Pisten",
-                    "variable": "Pistentypen",
-                    "index": "Skigebiet",
+                    "value": "Run length (km)",
+                    "variable": "Run difficulty",
+                    "index": "Resort",
                 },
                 color_discrete_map={
-                    "Blaue Pisten": "dodgerblue",
-                    "Rote Pisten": "firebrick",
-                    "Schwarze Pisten": "black",
+                    "Blue runs": "dodgerblue",
+                    "Red runs": "firebrick",
+                    "Black runs": "black",
                 },
             )
 
-            # Beschriftungen für die Grafik
             fig.update_layout(
-                title="Pistenlängen der ausgewählten Skigebiete ⛷️",
-                xaxis_title="Skigebiete",
-                yaxis_title="Pisten [km]",
-                legend_title="Pistentyp",
+                title="Run lengths at selected resorts ⛷️",
+                xaxis_title="Resorts",
+                yaxis_title="Run length (km)",
+                legend_title="Run difficulty",
             )
 
             st.plotly_chart(fig, use_container_width=True)
 
             for i in resorts.index:
-                with st.spinner("Abrufen der Daten"):
+                with st.spinner("Loading resort details..."):
                     resort = resorts.loc[i]
                     region_string = ""
+                    region_data = {"region": "", "country": "", "country_code": ""}
                     try:
-                        # Abruf von Region und Land des Skigebiets
                         region_data = get_resort_region(
                             (resort["Latitude"], resort["Longitude"])
                         )
                     except (geopy.exc.GeocoderUnavailable, AttributeError) as e:
-                        info.error(f"Fehler: Geocoder nicht verfügbar ({e})", icon="⚠️")
+                        info.error(f"Geocoder unavailable ({e})", icon="⚠️")
                     else:
-                        region_string = f":flag-{region_data['country_code'].lower()}: {region_data['country']}"
-                    # Anzeigen des spezifischen Skigebiets
-                    with st.expander(f"{resort['Resort']}, {resort['Country_DE']}"):
-                        # Aufteilen des Layouts in drei Spalten für eine übersichtliche Darstellung
+                        region_string = (
+                            f"{country_flag(region_data['country_code'])} "
+                            f"{region_data['country']}"
+                        ).strip()
+                    with st.expander(f"{resort['Resort']}, {resort['Country']}"):
+                        live_resort = find_liftradar_resort(
+                            str(resort["Resort"]),
+                            str(resort["Country"]),
+                            liftradar_resorts,
+                        )
                         col_1, col_2 = st.columns((8, 2))
                         with col_1:
                             st.subheader(resort["Resort"])
-                            if resort["API_Access"] != "":
-                                st.link_button("🔴 Live", url=resort["API_Access"])
+                            if live_resort is not None:
+                                live_key = f'{live_resort["country"]}/{live_resort["id"]}'
+                                st.link_button(
+                                    "🔴 Live status",
+                                    url=f"/Live?resort={live_key}",
+                                )
                         with col_2:
                             st.subheader(f"({resort['Highest point']}m)")
                         col1, col2, col3 = st.columns(3, gap="medium")
                         with col1:
-                            # Anzeigen der Länderflagge, der Anzahl der blauen Pisten, und ob Schneekanonen verhanden sind
                             if (
                                 region_data["country_code"] != ""
                                 and region_data["country"] != ""
                             ):
                                 st.write(region_string)
                             st.write(
-                                f":large_blue_circle: {str(resort['Beginner slopes'])}km Blaue Pisten"
+                                f"🔵 {str(resort['Beginner slopes'])} km of blue runs"
                             )
                             if resort["Snow cannons"] > 0:
-                                st.write(":snowflake: Schneekanonen :heavy_check_mark:")
+                                st.write("❄️ Snowmaking ✅")
                             else:
-                                st.write(":snowflake: Schneekanonen :x:")
+                                st.write("❄️ Snowmaking ❌")
                         with col2:
-                            # Anzeigen des Preises, der Anzahl der roten Pisten, und ob Nightskiing möglich ist
-                            st.write(f":euro: {str(resort['Price'])}€ pro Tag")
+                            st.write(f"💶 €{str(resort['Price'])} per day")
                             st.write(
-                                f":red_circle: {str(resort['Intermediate slopes'])}km Rote Pisten"
+                                f"🔴 {str(resort['Intermediate slopes'])} km of red runs"
                             )
                             if resort["Nightskiing"] == "Yes":
-                                st.write(
-                                    ":crescent_moon: Nachtskifahren :heavy_check_mark:"
-                                )
+                                st.write("🌙 Night skiing ✅")
                             else:
-                                st.write(":crescent_moon: Nachtskifahren :x:")
+                                st.write("🌙 Night skiing ❌")
                         with col3:
-                            # Anzeigen der Anzahl der Lifte und der schwarzen Pisten
-                            st.write(f"🚡 {str(resort['Total lifts'])} Lifte")
+                            st.write(f"🚡 {str(resort['Total lifts'])} lifts in catalog")
+                            if live_resort is not None:
+                                if live_resort["status"] == "no_report":
+                                    st.write("Live lift status: no current report")
+                                else:
+                                    lifts = live_resort.get("lifts") or {}
+                                    st.write(
+                                        f"🚡 {lifts.get('open', '—')} / "
+                                        f"{lifts.get('total', '—')} lifts open (LiftRadar)"
+                                    )
                             st.write(
-                                f":black_circle: {str(resort['Difficult slopes'])}km Schwarze Pisten"
+                                f"⚫ {str(resort['Difficult slopes'])} km of black runs"
                             )
                             if resort["Snowparks"] == "Yes":
-                                st.write(":snowboarder: Snowparks :heavy_check_mark:")
+                                st.write("🏂 Snow parks ✅")
                             else:
-                                st.write(":snowboarder: Snowparks :x:")
+                                st.write("🏂 Snow parks ❌")
