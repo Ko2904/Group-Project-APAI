@@ -1,0 +1,9 @@
+streamlit
+folium
+streamlit_folium
+geopy
+requests
+urllib3
+country_list
+pandas
+plotly

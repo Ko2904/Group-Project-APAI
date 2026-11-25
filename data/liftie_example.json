@@ -1,0 +1,114 @@
+{
+    "id": "flims-laax-falera",
+    "name": "Flims Laax Falera",
+    "href": "https://live.flimslaax.com/en/lifts",
+    "ll": [
+        9.283333,
+        46.833333
+    ],
+    "timestamp": {
+        "lifts": 1713375060907,
+        "opening": 1713372660472,
+        "weather": 1713372661621,
+        "webcams": 1713375060695,
+        "deals": 1713333799116
+    },
+    "lifts": {
+        "status": {
+            "Alp Dado": "closed",
+            "Caumasee": "closed",
+            "Crap Sogn Gion - Crap Masegn": "closed",
+            "Craplift": "closed",
+            "Curnius - Crap Sogn Gion": "closed",
+            "Falera - Curnius": "closed",
+            "FlemXpress Flims - Foppa": "closed",
+            "FlemXpress Foppa - Startgels": "closed",
+            "Flims - Plaun (1. Sektion)": "closed",
+            "Fuorcla - Masegn": "closed",
+            "Fuorcla - Vorab": "closed",
+            "Ils Plauns I": "closed",
+            "Ils Plauns II": "closed",
+            "LAAX - Crap Sogn Gion": "closed",
+            "LAAX - Larnags (1. Sektion)": "closed",
+            "Larnags - Curnius (2. Sektion)": "closed",
+            "Lavadinas - Fuorcla da Sagogn": "closed",
+            "Mutta Rodunda": "closed",
+            "Nagens": "closed",
+            "Pipelift": "closed",
+            "Plaun - Crap Sogn Gion": "closed",
+            "Plaun - Scansinas (2. Sektion)": "closed",
+            "Scansinas - Nagens (3. Sektion)": "closed",
+            "Sogn Martin - La Siala": "closed",
+            "Spalegna": "closed",
+            "Startgels - Grauberg": "closed",
+            "Treis Palas - Crap Masegn": "closed",
+            "Vorab Gletscher I links": "closed",
+            "Vorab Gletscher II rechts": "closed"
+        },
+        "stats": {
+            "open": 0,
+            "hold": 0,
+            "scheduled": 0,
+            "closed": 29,
+            "percentage": {
+                "open": 0,
+                "hold": 0,
+                "scheduled": 0,
+                "closed": 100
+            }
+        }
+    },
+    "open": false,
+    "webcams": [
+        {
+            "name": "Flims",
+            "source": "https://windy.com/webcams/1611560453",
+            "image": "https://images-webcams.windy.com/public/53/1611560453/current/preview/1611560453.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ3ZWJjYW1faWQiOjE2MTE1NjA0NTMsInVzZXJfdHlwZSI6MCwiYXZhaWxhYmxlX3NpemVzIjoidGVhc2VyYmcsaWNvbix0aHVtYm5haWwscHJldmlldyIsImlhdCI6MTcxMzM3NTA2MCwiZXhwIjoxNzEzMzc1NjYwfQ.ZUYO3V8qSY4er-6bjWCD2cC3XxyKiFh0i03eEyUAyBk",
+            "notice": "Webcams provided by\n<a href=\"https://www.windy.com/\" target=\"_blank\" rel=\"noopener\">windy.com</a> &mdash;\n<a href=\"https://www.windy.com/webcams/add\" target=\"_blank\" rel=\"noopener\">add a webcam</a>\n"
+        },
+        {
+            "name": "Flims Waldhaus: Caumasee",
+            "source": "https://windy.com/webcams/1697040056",
+            "image": "https://images-webcams.windy.com/public/56/1697040056/current/preview/1697040056.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ3ZWJjYW1faWQiOjE2OTcwNDAwNTYsInVzZXJfdHlwZSI6MCwiYXZhaWxhYmxlX3NpemVzIjoidGVhc2VyYmcsaWNvbix0aHVtYm5haWwscHJldmlldyIsImlhdCI6MTcxMzM3NTA2MCwiZXhwIjoxNzEzMzc1NjYwfQ.YGJ_KXO_o0i-cWTo847kwQ4b32IQ-R7utMxUnhdBfkE",
+            "notice": "Webcams provided by\n<a href=\"https://www.windy.com/\" target=\"_blank\" rel=\"noopener\">windy.com</a> &mdash;\n<a href=\"https://www.windy.com/webcams/add\" target=\"_blank\" rel=\"noopener\">add a webcam</a>\n"
+        },
+        {
+            "name": "Laax: Murschetg",
+            "source": "https://windy.com/webcams/1071248178",
+            "image": "https://images-webcams.windy.com/public/78/1071248178/current/preview/1071248178.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ3ZWJjYW1faWQiOjEwNzEyNDgxNzgsInVzZXJfdHlwZSI6MCwiYXZhaWxhYmxlX3NpemVzIjoidGVhc2VyYmcsaWNvbix0aHVtYm5haWwscHJldmlldyIsImlhdCI6MTcxMzM3NTA2MCwiZXhwIjoxNzEzMzc1NjYwfQ.AFZR3_M0h1BwObPY5WZ5v7qUfUmQQovUiTrKMICJtcA",
+            "notice": "Webcams provided by\n<a href=\"https://www.windy.com/\" target=\"_blank\" rel=\"noopener\">windy.com</a> &mdash;\n<a href=\"https://www.windy.com/webcams/add\" target=\"_blank\" rel=\"noopener\">add a webcam</a>\n"
+        },
+        {
+            "name": "Laax: rocksresort - Riders Palace",
+            "source": "https://windy.com/webcams/1697039247",
+            "image": "https://images-webcams.windy.com/public/47/1697039247/current/preview/1697039247.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ3ZWJjYW1faWQiOjE2OTcwMzkyNDcsInVzZXJfdHlwZSI6MCwiYXZhaWxhYmxlX3NpemVzIjoidGVhc2VyYmcsaWNvbix0aHVtYm5haWwscHJldmlldyIsImlhdCI6MTcxMzM3NTA2MCwiZXhwIjoxNzEzMzc1NjYwfQ.E5bmm5kODx7vddpzp1k_aaIkhrzbpNBLq50IzY-QlIc",
+            "notice": "Webcams provided by\n<a href=\"https://www.windy.com/\" target=\"_blank\" rel=\"noopener\">windy.com</a> &mdash;\n<a href=\"https://www.windy.com/webcams/add\" target=\"_blank\" rel=\"noopener\">add a webcam</a>\n"
+        },
+        {
+            "name": "Laax: Rocksresort - Baustelle",
+            "source": "https://windy.com/webcams/1697032247",
+            "image": "https://images-webcams.windy.com/public/47/1697032247/current/preview/1697032247.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ3ZWJjYW1faWQiOjE2OTcwMzIyNDcsInVzZXJfdHlwZSI6MCwiYXZhaWxhYmxlX3NpemVzIjoidGVhc2VyYmcsaWNvbix0aHVtYm5haWwscHJldmlldyIsImlhdCI6MTcxMzM3NTA2MCwiZXhwIjoxNzEzMzc1NjYwfQ.AJNN0kL0yKUybqkQYdffue3H5bdRPu4wQHnJKOohS_Q",
+            "notice": "Webcams provided by\n<a href=\"https://www.windy.com/\" target=\"_blank\" rel=\"noopener\">windy.com</a> &mdash;\n<a href=\"https://www.windy.com/webcams/add\" target=\"_blank\" rel=\"noopener\">add a webcam</a>\n"
+        }
+    ],
+    "weather": {
+        "date": "2024-04-17",
+        "icon": [
+            "basecloud",
+            "icon-snowy"
+        ],
+        "text": "light snow",
+        "conditions": "Snow",
+        "temperature": {
+            "min": 28,
+            "max": 28
+        },
+        "snow": 0,
+        "notice": {
+            "href": "https://openweathermap.org/city/2660757",
+            "img": "https://openweathermap.org/themes/openweathermap/assets/vendor/owm/img/logo_OpenWeatherMap_orange.svg",
+            "width": 160,
+            "site": "openweathermap.org"
+        }
+    }
+}

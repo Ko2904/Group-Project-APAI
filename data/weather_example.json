@@ -1,0 +1,16 @@
+{
+  "topSnowDepth": "272cm",
+  "botSnowDepth": "64cm",
+  "freshSnowfall": "3cm",
+  "lastSnowfallDate": "9 Apr 2024",
+  "basicInfo": {
+    "region": "USA - Wyoming",
+    "name": "Jackson Hole",
+    "url": "https://www.snow-forecast.com/resorts/Jackson-Hole/6day/top",
+    "topLiftElevation": "3184m",
+    "midLiftElevation": "2554m",
+    "botLiftElevation": "1923m",
+    "lat": "-110.85",
+    "lon": "43.60"
+  }
+}
