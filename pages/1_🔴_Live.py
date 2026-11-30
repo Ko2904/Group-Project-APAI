@@ -1,10 +1,11 @@
+from html import escape
+
 import streamlit as st
 import folium
 from streamlit_folium import folium_static
 import geopy.distance
 import requests.exceptions
 
-from streamlit_grid import Grid
 from map import get_user_location, get_resort_region
 from api_connection import (
     MissingApiKeyError,
@@ -13,15 +14,39 @@ from api_connection import (
     get_liftradar_resort,
     get_liftradar_resorts,
     get_nearby_webcams,
+    get_windy_live_player_url,
     load_css,
 )
 from text_func import country_flag
-
-st.session_state.update(st.session_state)
+from vacation_planner import get_resort_catalog_entry
 
 st.set_page_config(page_title="SlopeSeeker · Live", page_icon="logo.png")
 
 st.sidebar.markdown(f'<style>{load_css()}</style>', unsafe_allow_html=True)
+
+
+@st.dialog("Webcam", width="large")
+def show_webcam(title: str, preview_url: str, live_url: str | None) -> None:
+    st.subheader(title)
+    _, viewer, _ = st.columns([1, 12, 1])
+    with viewer:
+        if live_url:
+            st.iframe(
+                live_url,
+                width="stretch",
+                height=600,
+                alt=f"Live webcam: {title}",
+            )
+            st.caption("Live video provided by Windy.")
+        else:
+            st.html(
+                f'<img src="{escape(preview_url, quote=True)}" '
+                f'alt="{escape(title, quote=True)}" '
+                'style="display:block;width:100%;height:600px;'
+                'object-fit:contain;margin:0 auto;">'
+            )
+            st.info("This webcam provides a still image, not a live video stream.")
+
 
 st.sidebar.markdown("""
 <div class="footer">
@@ -106,6 +131,10 @@ if isinstance(location, dict):
     if isinstance(latitude, (int, float)) and isinstance(longitude, (int, float)):
         resort_coordinates = (float(latitude), float(longitude))
 resort_display_name = resort["name"]
+catalog_entry = get_resort_catalog_entry(
+    resort_display_name,
+    LIFTRADAR_COUNTRIES[resort_country],
+)
 
 location_resort = resort_coordinates
 try:
@@ -158,6 +187,41 @@ with st.container():
         info.warning("The map is unavailable because the resort location could not be determined.")
     else:
         info.error('Error: Home location could not be found', icon='⚠️')
+
+if catalog_entry is None:
+    st.info(f"Catalog details are unavailable for {resort_display_name}.")
+else:
+    slope_columns = st.columns(3)
+    with slope_columns[0]:
+        st.write(f"🔵 {catalog_entry['Beginner slopes']} km of blue runs")
+    with slope_columns[1]:
+        st.write(f"🔴 {catalog_entry['Intermediate slopes']} km of red runs")
+    with slope_columns[2]:
+        st.write(f"⚫ {catalog_entry['Difficult slopes']} km of black runs")
+
+    feature_columns = st.columns(3)
+    with feature_columns[0]:
+        st.write(
+            "❄️ Snowmaking ✅"
+            if catalog_entry["Snow cannons"] > 0
+            else "❄️ Snowmaking ❌"
+        )
+    with feature_columns[1]:
+        st.write(
+            "🌙 Night skiing ✅"
+            if catalog_entry["Nightskiing"] == "Yes"
+            else "🌙 Night skiing ❌"
+        )
+    with feature_columns[2]:
+        st.write(
+            "🏂 Snow parks ✅"
+            if catalog_entry["Snowparks"] == "Yes"
+            else "🏂 Snow parks ❌"
+        )
+
+    price_columns = st.columns(3)
+    with price_columns[0]:
+        st.write(f"💶 €{catalog_entry['Price']} per day")
 
 st.header("🎿 Lifts", anchor="Lifts", divider="blue")
 st.sidebar.write("<a style='color: gray;' href='#Lifts'>🎿 Lifts</a>", unsafe_allow_html=True)
@@ -242,8 +306,7 @@ if resort_coordinates is None:
 else:
     try:
         webcam_data = get_nearby_webcams(*resort_coordinates)
-        webcam_images = []
-        webcam_captions = []
+        webcam_items = []
         webcams = webcam_data.get("webcams") if isinstance(webcam_data, dict) else None
         if not isinstance(webcams, list):
             st.info("Windy returned an unexpected webcam response.")
@@ -260,16 +323,47 @@ else:
                 title = title if isinstance(title, str) else "Nearby webcam"
                 location = webcam.get("location")
                 city = location.get("city") if isinstance(location, dict) else None
-                webcam_images.append(preview)
-                webcam_captions.append(f"{title} · {city}" if city else title)
+                webcam_items.append(
+                    {
+                        "id": webcam.get("webcamId", len(webcam_items)),
+                        "title": f"{title} · {city}" if city else title,
+                        "preview": preview,
+                        "live_url": get_windy_live_player_url(webcam),
+                    }
+                )
 
-            if not webcam_images:
+            if not webcam_items:
                 st.info("No webcams found within 20 km of this resort.")
             else:
-                grid = Grid(2, 3)
-                grid.fill(webcam_images, method=st.image, caption=webcam_captions)
                 wp.header("📸 Webcams", anchor="Webcams", divider="blue")
                 st.sidebar.write("<a style='color: gray;' href='#Webcams'>📸 Webcams</a>", unsafe_allow_html=True)
+                for start in range(0, len(webcam_items), 3):
+                    row_items = webcam_items[start : start + 3]
+                    image_columns = st.columns(3)
+                    for column, webcam in zip(image_columns, row_items):
+                        with column:
+                            st.html(
+                                f'<img src="{escape(webcam["preview"], quote=True)}" '
+                                f'alt="{escape(webcam["title"], quote=True)}" '
+                                'style="display:block;width:100%;aspect-ratio:16/9;'
+                                'object-fit:cover;border-radius:0.5rem;">'
+                            )
+                            st.caption(webcam["title"])
+
+                    button_columns = st.columns(3)
+                    for column, webcam in zip(button_columns, row_items):
+                        with column:
+                            button_label = "Watch live" if webcam["live_url"] else "Expand image"
+                            if st.button(
+                                button_label,
+                                key=f'webcam-open-{webcam["id"]}',
+                                width="stretch",
+                            ):
+                                show_webcam(
+                                    webcam["title"],
+                                    webcam["preview"],
+                                    webcam["live_url"],
+                                )
     except MissingApiKeyError:
         st.info("X-WINDY-API-KEY is missing; webcams are unavailable.")
     except requests.exceptions.HTTPError as error:

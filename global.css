@@ -1,8 +1,9 @@
-header {
-    visibility: hidden;
-    }
 a {
   text-decoration: none;
+}
+[data-testid="stToolbar"] button[aria-label="Get help"],
+[data-testid="stToolbar"] button[aria-label="Help"] {
+  display: none;
 }
 .footer {
   position: fixed;

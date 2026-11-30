@@ -8,6 +8,7 @@ from api_connection import LIFTRADAR_COUNTRIES
 from vacation_planner import (
     enrich_with_liftradar_lifts,
     filter_resorts,
+    get_resort_catalog_entry,
     load_resort_catalog,
     parse_planner_query,
     rank_resorts,
@@ -88,6 +89,14 @@ class VacationPlannerTests(unittest.TestCase):
         self.assertTrue(
             set(catalog["Country"]).issubset(set(LIFTRADAR_COUNTRIES.values()))
         )
+
+    def test_live_resort_details_match_catalog_by_normalized_name_and_country(self):
+        entry = get_resort_catalog_entry("Áxamer Lizum", "Austria")
+
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry["Price"], 38)
+        self.assertIsNone(get_resort_catalog_entry("Axamer Lizum", "France"))
+        self.assertIsNone(get_resort_catalog_entry("Schlick 2000", "Austria"))
 
     def test_filters_using_matching_reported_liftradar_counts(self):
         criteria = parse_planner_query(

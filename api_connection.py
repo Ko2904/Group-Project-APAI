@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import re
 import unicodedata
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 import requests
 import streamlit as st
@@ -93,6 +93,11 @@ def get_liftradar_resort(country: str, resort_id: str) -> dict:
     return payload
 
 
+def normalize_resort_name(value: str) -> str:
+    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", ascii_value.casefold())
+
+
 def find_liftradar_resort(
     resort_name: str,
     country_name: str,
@@ -108,17 +113,13 @@ def find_liftradar_resort(
     if country_code is None:
         return None
 
-    def normalize(value: str) -> str:
-        ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
-        return re.sub(r"[^a-z0-9]", "", ascii_value.casefold())
-
-    normalized_name = normalize(resort_name)
+    normalized_name = normalize_resort_name(resort_name)
     return next(
         (
             resort for resort in resorts
             if resort.get("country") == country_code
             and isinstance(resort.get("name"), str)
-            and normalize(resort["name"]) == normalized_name
+            and normalize_resort_name(resort["name"]) == normalized_name
         ),
         None,
     )
@@ -132,7 +133,7 @@ def get_nearby_webcams(latitude: float, longitude: float) -> dict:
         params={
             "nearby": f"{latitude},{longitude},20",
             "limit": 6,
-            "include": "images,location",
+            "include": "images,location,player",
             "lang": "en",
         },
         timeout=20,
@@ -142,6 +143,22 @@ def get_nearby_webcams(latitude: float, longitude: float) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Windy returned an unexpected webcam response.")
     return payload
+
+
+def get_windy_live_player_url(webcam: dict) -> str | None:
+    player = webcam.get("player")
+    live_url = player.get("live") if isinstance(player, dict) else None
+    if not isinstance(live_url, str):
+        return None
+
+    parsed_url = urlsplit(live_url)
+    if (
+        parsed_url.scheme != "https"
+        or parsed_url.netloc != "webcams.windy.com"
+        or not parsed_url.path.startswith("/webcams/public/embed/player/")
+    ):
+        return None
+    return live_url
 
 
 @st.cache_data(ttl=1800, show_spinner="Comparing current modeled snow...")

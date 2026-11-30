@@ -14,9 +14,6 @@ from api_connection import (
 )
 from text_func import country_flag
 
-st.session_state.update(
-    st.session_state
-)
 st.set_page_config(page_title="SlopeSeeker · Resort Finder", page_icon="logo.png")
 
 st.sidebar.markdown(f"<style>{load_css()}</style>", unsafe_allow_html=True)

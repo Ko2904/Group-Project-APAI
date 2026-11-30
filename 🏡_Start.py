@@ -3,7 +3,6 @@ import streamlit as st
 from PIL import Image
 from api_connection import load_css
 
-st.session_state.update(st.session_state)
 st.set_page_config(page_title="SlopeSeeker · Home", page_icon="logo.png")
 
 st.sidebar.markdown(f'<style>{load_css()}</style>', unsafe_allow_html=True)

@@ -6,7 +6,11 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from api_connection import LIFTRADAR_COUNTRIES, find_liftradar_resort
+from api_connection import (
+    LIFTRADAR_COUNTRIES,
+    find_liftradar_resort,
+    normalize_resort_name,
+)
 
 _NUMERIC_COLUMNS = (
     "Price",
@@ -45,6 +49,17 @@ def load_resort_catalog() -> pd.DataFrame:
     for column in _NUMERIC_COLUMNS:
         resorts[column] = pd.to_numeric(resorts[column], errors="coerce")
     return resorts[resorts["Country"].isin(LIFTRADAR_COUNTRIES.values())].copy()
+
+
+def get_resort_catalog_entry(resort_name: str, country: str) -> dict | None:
+    catalog = load_resort_catalog()
+    matching_resorts = catalog.loc[
+        catalog["Country"].eq(country)
+        & catalog["Resort"].map(normalize_resort_name).eq(normalize_resort_name(resort_name))
+    ]
+    if len(matching_resorts) != 1:
+        return None
+    return matching_resorts.iloc[0].to_dict()
 
 
 def parse_planner_query(query: str, available_countries: tuple[str, ...]) -> PlannerCriteria:
