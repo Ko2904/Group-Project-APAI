@@ -123,6 +123,8 @@ with st.container(
                 st.error("Invalid address")
             else:
                 st.error(f"Error: {e}")
+        except geopy.exc.GeocoderServiceError as e:
+            st.error(f"The location service is unavailable right now. Please try again later. ({e})")
         except TypeError as e:
             if str(e) == "Invalid input type":
                 st.error("Invalid input type")

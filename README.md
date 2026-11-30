@@ -17,7 +17,7 @@ The app combines a static resort catalog with live data:
 | Resort catalog (location, prices, season, elevation, slopes, lifts, snow parks) | Edited version of the [Ski Resorts dataset on Kaggle](https://www.kaggle.com/datasets/ulrikthygepedersen/ski-resorts) (499 resorts, 25 fields), originally from [ski-resort-stats.com](https://ski-resort-stats.com/) | Downloaded once and stored as `data/resort_database_edited.csv` |
 | Open/total lift counts and resort-reported snow | [LiftRadar JSON API](https://liftradar.eu/de/api) | Requested at runtime, no key required. Reports are updated about twice daily. |
 | Modeled snow depth and snowfall | [Open-Meteo](https://open-meteo.com/) | Requested at runtime for resort coordinates when snow ranking is used, no key required |
-| Coordinates of the user's starting location | [Nominatim](https://nominatim.openstreetmap.org/) (OpenStreetMap) | The address the user types is sent for geocoding |
+| Coordinates of the user's starting location, and resort regions | [Nominatim](https://nominatim.openstreetmap.org/) (OpenStreetMap), with [Photon](https://photon.komoot.io/) as a fallback | The address the user types, or resort coordinates, are sent for geocoding; results are cached for one day |
 | Nearby airports and rail stations | OpenStreetMap via the third-party `overpass.private.coffee` Overpass instance | Departure and resort coordinates are sent when travel suggestions are requested |
 | Webcams | [Windy Webcams API](https://api.windy.com/webcams/docs) | The resort location is sent when a Windy API key is configured |
 | Map tiles | [CARTO](https://carto.com/) if a key is configured, otherwise OpenStreetMap | Loaded by the user's browser |
