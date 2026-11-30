@@ -260,7 +260,7 @@ with st.container():
 
         def display_snow_value(field: str) -> str:
             value = snow.get(field)
-            return f"{value} cm" if isinstance(value, (int, float)) else "Unavailable"
+            return f"{value} cm" if isinstance(value, (int, float)) else "N/A"
 
         s1, s2, s3 = st.columns(3)
         s1.metric(label="Mountain snow depth", value=display_snow_value("mountain_cm"))

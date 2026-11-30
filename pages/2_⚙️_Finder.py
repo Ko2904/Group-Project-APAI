@@ -198,7 +198,7 @@ with st.container(
                             str(resort["Country"]),
                             liftradar_resorts,
                         )
-                        col_1, col_2 = st.columns((8, 2))
+                        col_1, col_2 = st.columns((7, 3))
                         with col_1:
                             st.subheader(resort["Resort"])
                             if live_resort is not None:
@@ -208,7 +208,10 @@ with st.container(
                                     url=f"/Live?resort={live_key}",
                                 )
                         with col_2:
-                            st.subheader(f"({resort['Highest point']}m)")
+                            st.markdown(
+                                f"<h3 class='resort-elevation'>({resort['Highest point']} m)</h3>",
+                                unsafe_allow_html=True,
+                            )
                         col1, col2, col3 = st.columns(3, gap="medium")
                         with col1:
                             if (

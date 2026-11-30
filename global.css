@@ -72,6 +72,16 @@ h1, h2, h3 {
 }
 [data-testid="stMetricValue"] {
   color: #0F2238;
+  /* Shrink on narrow columns so values are not cut off */
+  font-size: clamp(1.5rem, 2.6vw, 2.25rem) !important;
+}
+
+/* Finder: elevation next to the resort name stays on one line, aligned right */
+h3.resort-elevation {
+  white-space: nowrap;
+  text-align: right;
+  color: #5B6B80;
+  font-weight: 700;
 }
 
 /* Images, maps, charts and tables: rounded with a soft shadow */
