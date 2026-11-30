@@ -1,8 +1,8 @@
-streamlit
-folium
-streamlit_folium
-geopy
-requests
-pandas
-plotly
-Pillow
+streamlit==1.67.0
+folium==1.0.0
+streamlit_folium==0.28.0
+geopy==2.5.0
+requests==2.34.2
+pandas==3.1.1
+plotly==7.2.0
+Pillow==13.0.0

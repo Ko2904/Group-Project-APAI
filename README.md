@@ -10,7 +10,7 @@ SlopeSeeker is a multi-page ski-resort finder built for the Applied Programming 
 
 ## Data sources, privacy, and persistence
 
-- The resort catalog in `data/resort_database_edited.csv` supplies static resort attributes. Its original source, collection date, and redistribution terms have not yet been recorded; see **Licensing and attribution** below.
+- The resort catalog in `data/resort_database_edited.csv` supplies static resort attributes. It is based on a public Kaggle dataset and may be outdated; see **Copyright and attribution** below.
 - Lift and reported snow information is fetched from the [LiftRadar JSON API](https://liftradar.eu/de/api). Its resort reports are updated about twice daily and do not provide individual lift status.
 - Snow depth and snowfall estimates are requested from [Open-Meteo](https://open-meteo.com/) for matching resort coordinates when snow ranking is requested. These are model estimates, not resort-reported measurements.
 - Home or departure locations are sent to [Nominatim](https://nominatim.openstreetmap.org/) to resolve coordinates. When travel suggestions are requested, the departure and resort coordinates are sent to the third-party `overpass.private.coffee` Overpass instance to look up nearby mapped airports and rail stations. The app uses straight-line distances and does not verify routes, timetables, or commercial flights.
@@ -50,8 +50,21 @@ Only Windy webcam lookup requires a key. Create `.streamlit/secrets.toml` locall
 
 LiftRadar and Open-Meteo do not require keys.
 
-## Licensing and attribution
+## What we learned
 
-No code license is included yet. Before public redistribution, the project owners should select a code license and confirm that all contributors may license their contributions. The resort catalog and image assets also need documented source and redistribution rights; do not assume that a public data source is automatically reusable. Add the applicable attribution and license notices here once verified.
+- **Building a multi-page Streamlit app:** structuring pages, keeping user input in session state, and caching API results with sensible expiry times.
+- **Working with external APIs:** handling missing keys, timeouts, and unavailable services gracefully instead of letting a page fail, and keeping API keys out of the repository with Streamlit secrets.
+- **Geodata:** geocoding addresses with Nominatim within its usage policy, computing distances, and showing results on interactive maps.
+- **Interpreting data honestly:** separating resort-reported data from model estimates, and stating clearly what the app does not verify.
+- **Rule-based chat without a language model:** parsing user preferences locally into filters and rankings that stay grounded in the available data.
+- **Testing:** writing focused unit tests and Streamlit `AppTest` checks for planner and webcam logic.
+
+## Copyright and attribution
+
+Copyright © the SlopeSeeker project authors. All rights reserved. No open-source license is granted: you may view and fork this repository on GitHub, but not reuse, modify, or redistribute the code without permission.
+
+The images (`header.png`, `logo.png`) were generated with AI for this project.
+
+The resort catalog (`data/resort_database_edited.csv`) is not covered by the statement above. It is an edited version of the [Ski Resorts dataset on Kaggle](https://www.kaggle.com/datasets/ulrikthygepedersen/ski-resorts) (499 resorts, 25 fields), whose data originates from [ski-resort-stats.com](https://ski-resort-stats.com/). The same dataset is listed as public domain on [Maven Analytics](https://mavenanalytics.io/data-playground/ski-resorts).
 
 The application displays attribution for OpenStreetMap-derived transport data and map tiles. Review the current terms and attribution requirements of every external data and tile provider before deployment.
