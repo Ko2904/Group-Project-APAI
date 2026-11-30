@@ -121,6 +121,8 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
@@ -128,6 +130,9 @@ ENV/
 env.bak/
 venv.bak/
 .streamlit/secrets.toml
+
+# macOS
+.DS_Store
 
 # Spyder project settings
 .spyderproject

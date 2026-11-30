@@ -17,9 +17,9 @@
       ]
     }
   },
-  "updateContentCommand": "[ -f packages.txt ] && sudo apt update && sudo apt upgrade -y && sudo xargs apt install -y <packages.txt; [ -f requirements.txt ] && pip3 install --user -r requirements.txt; pip3 install --user streamlit; echo '✅ Packages installed and Requirements met'",
+  "updateContentCommand": "[ -f packages.txt ] && sudo apt update && sudo apt upgrade -y && sudo xargs apt install -y <packages.txt; [ -f requirements.txt ] && pip3 install --user -r requirements.txt; echo '✅ Packages installed and Requirements met'",
   "postAttachCommand": {
-    "server": "streamlit run 🏡_Start.py --server.enableCORS false --server.enableXsrfProtection false"
+    "server": "streamlit run 🏡_Start.py"
   },
   "portsAttributes": {
     "8501": {
@@ -29,8 +29,5 @@
   },
   "forwardPorts": [
     8501
-  ],
-  "mounts": [
-    "source=${localEnv:HOME}/.streamlit,target=/home/vscode/.streamlit,type=bind,consistency=cached"
   ]
 }

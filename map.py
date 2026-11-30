@@ -1,7 +1,13 @@
 from geopy.geocoders import Nominatim
 from geopy.extra.rate_limiter import RateLimiter
 
-geolocator = Nominatim(user_agent="SlopeSeeker")
+geolocator = Nominatim(
+    user_agent=(
+        "SlopeSeeker/1.0 "
+        "(+https://github.com/Ko2904/Group-Project-APAI; "
+        "contact: https://github.com/Ko2904/Group-Project-APAI/issues)"
+    )
+)
 geocode = RateLimiter(geolocator.geocode, min_delay_seconds=1)
 reverse = RateLimiter(geolocator.reverse, min_delay_seconds=1)
 
