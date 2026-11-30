@@ -4,6 +4,7 @@ import requests
 import streamlit as st
 
 from api_connection import (
+    find_liftradar_resort,
     get_liftradar_resorts,
     get_open_meteo_snow_conditions_batch,
     load_css,
@@ -47,7 +48,10 @@ st.caption(
 )
 
 
-def render_message(message: dict) -> None:
+LIVE_BUTTONS_PER_ROW = 2
+
+
+def render_message(message: dict, message_index: int) -> None:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message.get("table"):
@@ -56,6 +60,20 @@ def render_message(message: dict) -> None:
                 use_container_width=True,
                 hide_index=True,
             )
+        live_links = message.get("live_links", [])
+        if live_links:
+            st.caption("Open the live lift and snow report:")
+            for row_start in range(0, len(live_links), LIVE_BUTTONS_PER_ROW):
+                columns = st.columns(LIVE_BUTTONS_PER_ROW)
+                for offset, link in enumerate(live_links[row_start:row_start + LIVE_BUTTONS_PER_ROW]):
+                    with columns[offset]:
+                        st.link_button(
+                            f"🔴 {link['resort']}",
+                            url=f"/Live?resort={link['key']}",
+                            key=f"planner-live-{message_index}-{row_start + offset}",
+                            use_container_width=True,
+                            wrap=True,
+                        )
         for travel in message.get("travel", []):
             st.markdown(f"**{travel['resort']}** — {travel['advice']}")
         if message.get("attribution"):
@@ -210,6 +228,27 @@ def make_plan(query: str, departure: str) -> dict:
                 }
             )
 
+    try:
+        liftradar_resorts = get_liftradar_resorts()
+    except (requests.exceptions.RequestException, ValueError):
+        liftradar_resorts = []
+    live_links = []
+    for _, row in ranked.iterrows():
+        live_resort = find_liftradar_resort(
+            str(row["Resort"]),
+            str(row["Country"]),
+            liftradar_resorts,
+            latitude=row.get("Latitude"),
+            longitude=row.get("Longitude"),
+        )
+        if live_resort is not None:
+            live_links.append(
+                {
+                    "resort": str(row["Resort"]),
+                    "key": f'{live_resort["country"]}/{live_resort["id"]}',
+                }
+            )
+
     if criteria.rank_by_snow and snow_conditions is not None:
         ranking_description = "ranked by current modeled snow depth"
     elif criteria.min_open_lifts is not None:
@@ -251,6 +290,7 @@ def make_plan(query: str, departure: str) -> dict:
         "role": "assistant",
         "content": content,
         "table": display.to_dict(orient="records"),
+        "live_links": live_links,
         "travel": travel,
         "attribution": attribution,
     }
@@ -267,8 +307,8 @@ if "vacation_planner_messages" not in st.session_state:
         }
     ]
 
-for saved_message in st.session_state["vacation_planner_messages"]:
-    render_message(saved_message)
+for index, saved_message in enumerate(st.session_state["vacation_planner_messages"]):
+    render_message(saved_message, index)
 
 prompt = st.chat_input("Describe your ski vacation")
 if prompt:
@@ -277,5 +317,6 @@ if prompt:
     with st.spinner("Finding resorts and travel options..."):
         response_message = make_plan(prompt, departure_location)
     st.session_state["vacation_planner_messages"].append(response_message)
-    render_message(user_message)
-    render_message(response_message)
+    message_count = len(st.session_state["vacation_planner_messages"])
+    render_message(user_message, message_count - 2)
+    render_message(response_message, message_count - 1)

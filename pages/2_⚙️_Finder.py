@@ -197,6 +197,8 @@ with st.container(
                             str(resort["Resort"]),
                             str(resort["Country"]),
                             liftradar_resorts,
+                            latitude=resort["Latitude"],
+                            longitude=resort["Longitude"],
                         )
                         col_1, col_2 = st.columns((7, 3))
                         with col_1:

@@ -180,8 +180,10 @@ def enrich_with_liftradar_lifts(
             str(row["Resort"]),
             str(row["Country"]),
             liftradar_resorts,
+            latitude=row.get("Latitude"),
+            longitude=row.get("Longitude"),
         )
-        lifts = live_resort.get("lifts") if live_resort else None
+        lifts =live_resort.get("lifts") if live_resort else None
         reported = (
             live_resort is not None
             and live_resort.get("status") != "no_report"

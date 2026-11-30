@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import math
 import re
 import unicodedata
 from urllib.parse import quote, urlencode, urlsplit
@@ -98,11 +99,54 @@ def normalize_resort_name(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", ascii_value.casefold())
 
 
+# Words too generic to identify a resort when comparing names.
+_GENERIC_NAME_WORDS = {
+    "glacier", "gletscher", "resort", "skigebiet", "arena", "valley", "saint",
+    "sankt", "mont", "monte", "valle", "grand", "grande", "alpe", "alpes",
+}
+# Maximum distance between catalog and LiftRadar coordinates for a fallback match.
+_MAX_MATCH_DISTANCE_KM = 10.0
+
+
+def _name_words(value: str) -> set[str]:
+    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    return {
+        word for word in re.findall(r"[a-z]{4,}", ascii_value.casefold())
+        if word not in _GENERIC_NAME_WORDS
+    }
+
+
+def _names_share_word(first: str, second: str) -> bool:
+    """True if the names share a distinctive word (e.g. "Stubai" / "Stubaier")."""
+    return any(
+        a.startswith(b[:5]) or b.startswith(a[:5])
+        for a in _name_words(first)
+        for b in _name_words(second)
+    )
+
+
+def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    a = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 6371.0 * 2 * math.asin(math.sqrt(a))
+
+
 def find_liftradar_resort(
     resort_name: str,
     country_name: str,
     resorts: list[dict],
+    latitude: float | None = None,
+    longitude: float | None = None,
 ) -> dict | None:
+    """Find the LiftRadar resort for a catalog resort.
+
+    Uses an exact (normalized) name match first. If that fails and coordinates
+    are given, falls back to the nearest LiftRadar resort in the same country
+    within 10 km whose name shares a distinctive word with the catalog name.
+    """
     country_code = next(
         (
             code for code, name in LIFTRADAR_COUNTRIES.items()
@@ -113,16 +157,33 @@ def find_liftradar_resort(
     if country_code is None:
         return None
 
+    country_resorts = [
+        resort for resort in resorts
+        if resort.get("country") == country_code and isinstance(resort.get("name"), str)
+    ]
     normalized_name = normalize_resort_name(resort_name)
-    return next(
+    exact_match = next(
         (
-            resort for resort in resorts
-            if resort.get("country") == country_code
-            and isinstance(resort.get("name"), str)
-            and normalize_resort_name(resort["name"]) == normalized_name
+            resort for resort in country_resorts
+            if normalize_resort_name(resort["name"]) == normalized_name
         ),
         None,
     )
+    if exact_match is not None or latitude is None or longitude is None:
+        return exact_match
+
+    best_match, best_distance = None, _MAX_MATCH_DISTANCE_KM
+    for resort in country_resorts:
+        location = resort.get("location")
+        if not isinstance(location, dict):
+            continue
+        resort_lat, resort_lon = location.get("lat"), location.get("lon")
+        if not isinstance(resort_lat, (int, float)) or not isinstance(resort_lon, (int, float)):
+            continue
+        distance = _distance_km(float(latitude), float(longitude), resort_lat, resort_lon)
+        if distance <= best_distance and _names_share_word(resort_name, resort["name"]):
+            best_match, best_distance = resort, distance
+    return best_match
 
 
 @st.cache_data(ttl=480, show_spinner="Loading nearby webcams...")
