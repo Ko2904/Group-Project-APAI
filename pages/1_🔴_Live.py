@@ -20,7 +20,7 @@ from api_connection import (
 from text_func import country_flag
 from vacation_planner import get_resort_catalog_entry
 
-st.set_page_config(page_title="SlopeSeeker · Live", page_icon="logo.png")
+st.set_page_config(page_title="SkiSeeker · Live", page_icon="logo.png")
 
 st.sidebar.markdown(f'<style>{load_css()}</style>', unsafe_allow_html=True)
 

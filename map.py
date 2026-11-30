@@ -3,7 +3,7 @@ from geopy.extra.rate_limiter import RateLimiter
 
 geolocator = Nominatim(
     user_agent=(
-        "SlopeSeeker/1.0 "
+        "SkiSeeker/1.0 "
         "(+https://github.com/Ko2904/Group-Project-APAI; "
         "contact: https://github.com/Ko2904/Group-Project-APAI/issues)"
     )

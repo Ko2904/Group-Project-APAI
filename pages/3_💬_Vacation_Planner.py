@@ -19,7 +19,7 @@ from vacation_planner import (
     travel_advice,
 )
 
-st.set_page_config(page_title="SlopeSeeker · Vacation Planner", page_icon="logo.png")
+st.set_page_config(page_title="SkiSeeker · Vacation Planner", page_icon="logo.png")
 st.sidebar.markdown(f"<style>{load_css()}</style>", unsafe_allow_html=True)
 st.sidebar.markdown(
     """

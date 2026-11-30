@@ -20,7 +20,7 @@ _NUMERIC_COLUMNS = (
     "Longitude",
 )
 _OSM_USER_AGENT = (
-    "SlopeSeeker/1.0 "
+    "SkiSeeker/1.0 "
     "(+https://github.com/Ko2904/Group-Project-APAI; "
     "contact: https://github.com/Ko2904/Group-Project-APAI/issues)"
 )

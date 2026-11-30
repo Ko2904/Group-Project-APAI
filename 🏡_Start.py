@@ -3,7 +3,7 @@ import streamlit as st
 from PIL import Image
 from api_connection import load_css
 
-st.set_page_config(page_title="SlopeSeeker · Home", page_icon="logo.png")
+st.set_page_config(page_title="SkiSeeker · Home", page_icon="logo.png")
 
 st.sidebar.markdown(f'<style>{load_css()}</style>', unsafe_allow_html=True)
 st.sidebar.markdown("""
@@ -12,7 +12,7 @@ st.sidebar.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-st.title("SlopeSeeker", anchor="SlopeSeeker")
+st.title("SkiSeeker", anchor="SkiSeeker")
 st.caption("Applied Programming and AI · NOVA University Lisbon")
 st.header("🏡 Home", anchor="Home", divider="blue")
 
