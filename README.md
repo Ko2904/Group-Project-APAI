@@ -28,6 +28,7 @@ SkiSeeker has no database and does not permanently store anything users enter.
 
 - **Session state:** the starting address, Finder settings, and the Vacation Planner conversation are kept in Streamlit session state, so they survive switching pages. They are lost when the browser session ends.
 - **Server-memory cache:** API responses are cached with `st.cache_data` to stay fast and avoid overloading free APIs: resort lists and lift reports for 1 hour, modeled snow for 30 minutes, webcams for 8 minutes, and catalog data for 1 day. The cache is cleared when the app restarts.
+- **Usage limits:** to prevent scripted abuse of the external APIs, the Vacation Planner allows one request every 3 seconds and 20 per hour per session, and 30 per minute and 1,000 per day across all users combined (an in-memory counter shared by all sessions, see `rate_limit.py`). Requests are limited to 300 characters and departure locations to 100, checked on the server. These counters reset when the app restarts. Any paid API key should additionally have a hard quota or spending cap set with its provider.
 - **Files:** the only stored data is the resort catalog CSV in the repository. API keys live in `.streamlit/secrets.toml`, which is excluded from Git.
 
 Logs, backups, and retention on a hosting platform are controlled by that platform, not by this project.

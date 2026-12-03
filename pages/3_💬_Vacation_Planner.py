@@ -10,6 +10,7 @@ from api_connection import (
     load_css,
 )
 from map import get_user_location
+from rate_limit import MAX_DEPARTURE_CHARS, MAX_QUERY_CHARS, check_planner_request
 from vacation_planner import (
     enrich_with_liftradar_lifts,
     filter_resorts,
@@ -41,6 +42,7 @@ departure_location = st.text_input(
     "Where are you travelling from?",
     value=st.session_state.get("address") or "Lisbon, Portugal",
     key="planner_departure_location",
+    max_chars=MAX_DEPARTURE_CHARS,
 )
 st.caption(
     "Try: “I want a large resort in Austria with a snowpark and the most current snow; show me 8.” "
@@ -310,12 +312,17 @@ if "vacation_planner_messages" not in st.session_state:
 for index, saved_message in enumerate(st.session_state["vacation_planner_messages"]):
     render_message(saved_message, index)
 
-prompt = st.chat_input("Describe your ski vacation")
+prompt = st.chat_input("Describe your ski vacation", max_chars=MAX_QUERY_CHARS)
 if prompt:
     user_message = {"role": "user", "content": prompt}
     st.session_state["vacation_planner_messages"].append(user_message)
-    with st.spinner("Finding resorts and travel options..."):
-        response_message = make_plan(prompt, departure_location)
+    # max_chars is only enforced in the browser, so lengths are re-checked server-side here.
+    refusal = check_planner_request(prompt, departure_location)
+    if refusal is not None:
+        response_message = {"role": "assistant", "content": refusal}
+    else:
+        with st.spinner("Finding resorts and travel options..."):
+            response_message = make_plan(prompt, departure_location)
     st.session_state["vacation_planner_messages"].append(response_message)
     message_count = len(st.session_state["vacation_planner_messages"])
     render_message(user_message, message_count - 2)
